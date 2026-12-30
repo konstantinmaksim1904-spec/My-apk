@@ -423,7 +423,7 @@ public class MainActivity extends Activity {
         }
         mediaSource=source;mediaMime=mime;
         new AlertDialog.Builder(this).setTitle("Сохранить копию?")
-            .setMessage("Файл будет сохранён без изменений. Выберите локальную папку: при выборе облачного диска его приложение может синхронизировать файл.")
+            .setMessage("Файл будет сохранён без изменений. Выберите локальную папку «Загрузки» или другую папку через меню проводника. При выборе облачного диска его приложение может синхронизировать файл.")
             .setPositiveButton("Выбрать место",(d,w)->{
                 Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mediaMime);
                 String ext=android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(mediaMime);
@@ -443,7 +443,7 @@ public class MainActivity extends Activity {
                 byte[] buffer=new byte[65536];long total=0;int n;
                 while((n=in.read(buffer))!=-1){if(n==0)continue;total+=n;if(total>2147483648L)throw new IllegalStateException();out.write(buffer,0,n);}
                 out.flush();ok=total>0;
-            }catch(Exception ignored){}
+            }catch(Exception ignored){ok=false;}
             if(!ok){try{DocumentsContract.deleteDocument(getContentResolver(),dest);}catch(Exception ignored){}}
             final boolean success=ok;
             runOnUiThread(()->{transferring=false;if(!isFinishing()&&unlocked)message(success?"Файл сохранён":"Не удалось сохранить",
