@@ -18,12 +18,12 @@ jobs:
           ls -l /dev/kvm
           sudo chmod 666 /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
-          "$ANDROID_HOME/emulator/emulator" -accel-check
       - name: Prepare stock Android 12
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager "system-images;android-31;google_apis;x86_64"
+          sdkmanager "emulator" "platform-tools" "system-images;android-31;google_apis;x86_64"
+          "$ANDROID_HOME/emulator/emulator" -accel-check
           echo no | avdmanager create avd --name android31-smoke --package "system-images;android-31;google_apis;x86_64" --force
       - name: Boot stock Android without any uploaded app
         shell: bash
