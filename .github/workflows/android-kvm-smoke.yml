@@ -1,0 +1,48 @@
+name: Android KVM smoke test
+on:
+  push:
+    branches: [android-kvm-smoke]
+    paths: ['.github/workflows/android-kvm-smoke.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Verify hardware acceleration
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          ls -l /dev/kvm
+          sudo chmod 666 /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+      - name: Prepare stock Android 12
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdkmanager "system-images;android-31;google_apis;x86_64"
+          echo no | avdmanager create avd --name android31-smoke --package "system-images;android-31;google_apis;x86_64" --force
+      - name: Boot stock Android without any uploaded app
+        shell: bash
+        run: |
+          set -euo pipefail
+          emulator="$ANDROID_HOME/emulator/emulator"
+          adb="$ANDROID_HOME/platform-tools/adb"
+          "$emulator" -avd android31-smoke -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -no-metrics > emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'kill "$emulator_pid" 2>/dev/null || true; tail -n 60 emulator.log' EXIT
+          for attempt in $(seq 1 60); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then exit 1; fi
+            if [[ "$(timeout 5 "$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
+              "$adb" shell getprop ro.build.version.release
+              "$adb" shell getprop ro.product.cpu.abilist
+              echo "ANDROID_BOOT_OK"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "ANDROID_BOOT_TIMEOUT"
+          exit 1
