@@ -8,30 +8,63 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
-      - name: Verify hardware acceleration
-        shell: bash
+      - name: Verify KVM device
         run: |
           set -euo pipefail
           test -c /dev/kvm
           ls -l /dev/kvm
           sudo chmod 666 /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
-      - name: Prepare stock Android 12
+      - name: Install official Android 12 test environment
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager "emulator" "platform-tools" "system-images;android-31;google_apis;x86_64"
+          root="$RUNNER_TEMP/android-test"
+          mkdir -p "$root/sdk/system-images/android-31/google_apis"
+          cd "$root"
+          curl --fail --location --silent --show-error --max-time 300 -o emulator.zip https://dl.google.com/android/repository/emulator-linux_x64-17302827.zip
+          curl --fail --location --silent --show-error --max-time 120 -o platform.zip https://dl.google.com/android/repository/platform-tools_r37.0.4-linux.zip
+          curl --fail --location --silent --show-error --max-time 300 -o image.zip https://dl.google.com/android/repository/sys-img/google_apis/x86_64-31_r14.zip
+          unzip -q emulator.zip -d sdk
+          unzip -q platform.zip -d sdk
+          unzip -q image.zip -d sdk/system-images/android-31/google_apis
+          rm emulator.zip platform.zip image.zip
+          export ANDROID_HOME="$root/sdk" ANDROID_SDK_ROOT="$root/sdk"
+          export ANDROID_USER_HOME="$root/home" ANDROID_AVD_HOME="$root/home/avd" ANDROID_EMULATOR_HOME="$root/home"
+          mkdir -p "$ANDROID_AVD_HOME/smoke.avd"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/smoke.avd\ntarget=android-31\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/smoke.ini"
+          cat > "$ANDROID_AVD_HOME/smoke.avd/config.ini" <<'EOF'
+          AvdId=smoke
+          avd.ini.displayname=smoke
+          image.sysdir.1=system-images/android-31/google_apis/x86_64/
+          abi.type=x86_64
+          hw.cpu.arch=x86_64
+          hw.cpu.ncore=2
+          hw.ramSize=3072
+          disk.dataPartition.size=4G
+          hw.lcd.width=720
+          hw.lcd.height=1600
+          hw.lcd.density=320
+          hw.sdCard=no
+          hw.gpu.enabled=yes
+          hw.gpu.mode=swiftshader_indirect
+          PlayStore.enabled=false
+          EOF
           "$ANDROID_HOME/emulator/emulator" -accel-check
-          echo no | avdmanager create avd --name android31-smoke --package "system-images;android-31;google_apis;x86_64" --force
-      - name: Boot stock Android without any uploaded app
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_EMULATOR_HOME=$ANDROID_EMULATOR_HOME" >> "$GITHUB_ENV"
+      - name: Boot stock Android, no APK
         shell: bash
         run: |
           set -euo pipefail
           emulator="$ANDROID_HOME/emulator/emulator"
           adb="$ANDROID_HOME/platform-tools/adb"
-          "$emulator" -avd android31-smoke -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -no-metrics > emulator.log 2>&1 &
+          "$emulator" -avd smoke -accel on -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -no-metrics > emulator.log 2>&1 &
           emulator_pid=$!
           trap 'kill "$emulator_pid" 2>/dev/null || true; tail -n 60 emulator.log' EXIT
           for attempt in $(seq 1 60); do
